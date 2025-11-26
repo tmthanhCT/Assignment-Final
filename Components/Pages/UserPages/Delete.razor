@@ -1,184 +1,53 @@
-@page "/users/delete/{UserId}"
-@using SIMS.Data
+@page "/users/delete"
 @using Microsoft.AspNetCore.Identity
-@using Microsoft.AspNetCore.Authorization
-
-@attribute [Authorize(Roles = "Admin")]
-
-@inject UserService UserService
+@using SIMS.Data
+@inject UserManager<ApplicationUser> UserManager
 @inject NavigationManager NavigationManager
 
 <PageTitle>Delete User</PageTitle>
 
-<div class="container mt-4">
-    <div class="row">
-        <div class="col-md-8 offset-md-2">
-            <div class="card">
-                <div class="card-header bg-danger text-white">
-                    <h5 class="mb-0">Delete User</h5>
-                </div>
-                <div class="card-body">
-                    @if (isLoading)
-                    {
-                        <div class="spinner-border text-primary" role="status">
-                            <span class="visually-hidden">Loading...</span>
-                        </div>
-                    }
-                    else if (deleteUser != null)
-                    {
-                        @if (!string.IsNullOrEmpty(errorMessage))
-                        {
-                            <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                                <strong>Error:</strong> @errorMessage
-                                <button type="button" class="btn-close" @onclick="() => errorMessage = string.Empty"></button>
-                            </div>
-                        }
+<div class="container-fluid p-4">
+ <div class="d-flex align-items-center mb-4">
+ <a href="/users" class="btn btn-outline-secondary me-3"><i class="bi bi-arrow-left"></i></a>
+ <h1 class="mb-0"><i class="bi bi-trash text-primary"></i> Delete User</h1>
+ </div>
 
-                        @if (!string.IsNullOrEmpty(successMessage))
-                        {
-                            <div class="alert alert-success alert-dismissible fade show" role="alert">
-                                <strong>Success!</strong> @successMessage
-                                <button type="button" class="btn-close" @onclick="() => successMessage = string.Empty"></button>
-                            </div>
-                        }
-
-                        <div class="alert alert-warning" role="alert">
-                            <strong>?? Warning:</strong> You are about to permanently delete this user. This action cannot be undone.
-                        </div>
-
-                        <div class="card mb-4 bg-light">
-                            <div class="card-body">
-                                <p><strong>Name:</strong> @deleteUser.Name</p>
-                                <p><strong>Email:</strong> @deleteUser.Email</p>
-                                <p><strong>Username:</strong> @deleteUser.UserName</p>
-                                <p><strong>Phone Number:</strong> @(deleteUser.PhoneNumber ?? "N/A")</p>
-                                <p><strong>Roles:</strong>
-                                    @if (userRoles.Any())
-                                    {
-                                        @foreach (var role in userRoles)
-                                        {
-                                            <span class="badge bg-primary">@role</span>
-                                        }
-                                    }
-                                    else
-                                    {
-                                        <span class="badge bg-secondary">No Roles</span>
-                                    }
-                                </p>
-                            </div>
-                        </div>
-
-                        <p>Are you sure you want to delete <strong>@deleteUser.Name</strong>?</p>
-
-                        <div class="d-flex gap-2">
-                            <button type="button" class="btn btn-danger" @onclick="HandleDelete" disabled="@isDeleting">
-                                @if (isDeleting)
-                                {
-                                    <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
-                                    <span>Deleting...</span>
-                                }
-                                else
-                                {
-                                    <span>Delete User</span>
-                                }
-                            </button>
-                            <a href="/users" class="btn btn-secondary">Cancel</a>
-                        </div>
-                    }
-                    else
-                    {
-                        <div class="alert alert-danger" role="alert">
-                            User not found.
-                        </div>
-                        <a href="/users" class="btn btn-secondary">Go Back</a>
-                    }
-                </div>
-            </div>
-        </div>
-    </div>
+ @if (User is null)
+ {
+ <div class="card shadow-sm"><div class="card-body">Loading...</div></div>
+ }
+ else
+ {
+ <div class="card shadow-sm"><div class="card-body">
+ <div class="alert alert-danger">Are you sure you want to delete user <strong>@User.Email</strong>?</div>
+ <EditForm OnValidSubmit="DeleteUser" Model="User" FormName="delete-user">
+ <div class="d-flex gap-2">
+ <button class="btn btn-danger" type="submit">Delete</button>
+ <a class="btn btn-outline-secondary" href="/users">Cancel</a>
+ </div>
+ </EditForm>
+ </div></div>
+ }
 </div>
 
 @code {
-    [Parameter]
-    public string UserId { get; set; } = string.Empty;
+ [SupplyParameterFromQuery]
+ public string Id { get; set; } = "";
+ private ApplicationUser? User { get; set; }
+ protected override async Task OnInitializedAsync()
+ {
+ if (!string.IsNullOrEmpty(Id))
+ {
+ User = await UserManager.FindByIdAsync(Id);
+ if (User is null) { NavigationManager.NavigateTo("notfound"); return; }
+ }
+ }
 
-    private ApplicationUser? deleteUser;
-    private List<string> userRoles = new();
-    private string errorMessage = string.Empty;
-    private string successMessage = string.Empty;
-    private bool isLoading = true;
-    private bool isDeleting = false;
-
-    protected override async Task OnInitializedAsync()
-    {
-        try
-        {
-            deleteUser = await UserService.GetUserByIdAsync(UserId);
-            if (deleteUser != null)
-            {
-                userRoles = await UserService.GetUserRolesAsync(deleteUser);
-                Console.WriteLine($"Loaded user for deletion: {deleteUser.UserName}");
-            }
-            else
-            {
-                errorMessage = $"User with ID {UserId} not found.";
-                Console.WriteLine($"User not found: {UserId}");
-            }
-        }
-        catch (Exception ex)
-        {
-            errorMessage = $"Error loading data: {ex.Message}";
-            Console.WriteLine($"Error loading user: {ex}");
-        }
-        finally
-        {
-            isLoading = false;
-        }
-    }
-
-    private async Task HandleDelete()
-    {
-        errorMessage = string.Empty;
-        successMessage = string.Empty;
-
-        if (deleteUser == null)
-        {
-            errorMessage = "User data is invalid.";
-            return;
-        }
-
-        try
-        {
-            isDeleting = true;
-            StateHasChanged();
-
-            Console.WriteLine($"Deleting user: {deleteUser.UserName}");
-            var result = await UserService.DeleteUserAsync(deleteUser);
-
-            if (result.Succeeded)
-            {
-                successMessage = "User deleted successfully! Redirecting...";
-                StateHasChanged();
-                Console.WriteLine("User deleted successfully");
-                await Task.Delay(1500);
-                NavigationManager.NavigateTo("/users");
-            }
-            else
-            {
-                var errors = string.Join(", ", result.Errors.Select(e => e.Code + ": " + e.Description));
-                errorMessage = $"Failed to delete user: {errors}";
-                Console.WriteLine($"Deletion failed: {errorMessage}");
-            }
-        }
-        catch (Exception ex)
-        {
-            errorMessage = $"An error occurred: {ex.Message}";
-            Console.WriteLine($"Exception: {ex}");
-        }
-        finally
-        {
-            isDeleting = false;
-            StateHasChanged();
-        }
-    }
+ private async Task DeleteUser()
+ {
+ if (User is null) return;
+ var result = await UserManager.DeleteAsync(User);
+ if (!result.Succeeded) { /* TODO: show errors */ return; }
+ NavigationManager.NavigateTo("/users");
+ }
 }
